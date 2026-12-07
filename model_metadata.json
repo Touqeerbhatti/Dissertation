@@ -1,0 +1,17 @@
+{
+  "model": "EfficientNetB0",
+  "seed": 42,
+  "input_size": 224,
+  "input_range": "float32 0-255, 3 identical channels",
+  "channel_mode": "flair",
+  "skull_strip": true,
+  "crop_to_brain": true,
+  "normalisation": "per-image 1st-99th percentile inside brain -> 0-255",
+  "output": "sigmoid P(tumour)",
+  "threshold": 0.39644747972488403,
+  "labels": [
+    "no_tumour",
+    "tumour"
+  ],
+  "disclaimer": "Research demonstrator only - not a medical device."
+}

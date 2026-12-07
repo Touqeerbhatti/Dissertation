@@ -1,0 +1,211 @@
+BRAIN TUMOUR MODEL - HOW TO GET PREDICTIONS IN THE FLUTTER APP
+================================================================
+
+Research demonstrator only - not a medical device.
+
+
+1. FILES TO DOWNLOAD
+--------------------
+From the Kaggle notebook: Output tab -> models/
+
+  brain_tumour_EfficientNetB0_float16.tflite   (8.8 MB)  <- the model to deploy
+  model_metadata.json                                     <- contains the decision threshold
+  labels.txt                                              <- no_tumour / tumour
+
+Why float16:
+  - About half the size of float32 (8.8 MB vs 17.4 MB).
+  - Agrees with the full Keras model on 100.0% (Buda) / 99.7% (Kaggle) of images.
+  - F1 is unchanged: 0.825 (Buda) / 0.812 (Kaggle).
+
+Do NOT deploy int8. It disagreed with the Keras model on about 1 in 6 (Buda) to
+1 in 5 (Kaggle) images, and recall dropped to 0.58 (Buda) / 0.63 (Kaggle). Report this as a finding in the quantisation section.
+
+No Flask/server is needed. The model runs on the phone itself.
+
+
+2. FLUTTER SETUP
+----------------
+pubspec.yaml:
+
+  dependencies:
+    tflite_flutter: ^0.11.0     (or the latest version)
+    opencv_dart: ^1.0.0         (or the latest version; used for preprocessing)
+
+  flutter:
+    assets:
+      - assets/models/brain_tumour_EfficientNetB0_float16.tflite
+      - assets/models/model_metadata.json
+      - assets/models/labels.txt
+
+Put the three files in assets/models/ in the Flutter project.
+
+
+3. MODEL INPUT AND OUTPUT
+-------------------------
+Input : float32 tensor, shape [1, 224, 224, 3]
+        Pixel values in the range 0-255 (do NOT divide by 255 or by 127.5;
+        the model already contains its own rescaling)
+        All 3 channels identical (greyscale copied 3 times)
+
+Output: float32 tensor, shape [1, 1]
+        = P(tumour), a probability between 0 and 1
+
+Decision:
+        threshold = "threshold" field in model_metadata.json
+        (0.396 in the current run, chosen on the validation set with Youden's index)
+
+        if P(tumour) >= threshold  -> "Tumour"
+        else                       -> "No tumour"
+
+Do NOT use 0.5 as the threshold. Read it from model_metadata.json.
+
+
+4. PREPROCESSING (MUST MATCH THE NOTEBOOK EXACTLY)
+--------------------------------------------------
+The model only gives valid predictions if the image is prepared exactly as in
+training. These steps copy the notebook's preprocess() function for Kaggle-style
+greyscale images (is_buda = False).
+
+Step 1 - Greyscale
+  Read the image as RGB, then convert to greyscale:
+      gray = 0.299*R + 0.587*G + 0.114*B      (OpenCV COLOR_RGB2GRAY)
+  Keep it as uint8 (0-255).
+
+Step 2 - Brain mask (skull stripping)
+  a. blurred = GaussianBlur(gray, kernel 5x5, sigma 0)
+  b. If max(blurred) < 10 -> image is empty; stop and show "invalid image".
+  c. th = Otsu threshold of blurred (THRESH_BINARY + THRESH_OTSU) -> 0/255
+  d. kernel = ellipse structuring element 7x7 (MORPH_ELLIPSE)
+  e. er = erode(th, kernel, iterations = 2)
+  f. Connected components of er (8-connectivity):
+       if there is at least one foreground component:
+           m = the largest foreground component (by area), as 0/255
+           m = dilate(m, kernel, iterations = 2)
+       else:
+           m = th
+  g. Find the external contours of m; draw the largest contour FILLED
+     (thickness -1) on an empty image -> filled
+  h. mask = filled > 0
+  i. If the mask covers less than 3% of the image -> mask = th > 0
+
+Step 3 - Crop to the brain (square)
+  a. Bounding box of the mask pixels: y0, y1, x0, x1
+  b. Add a margin of 4 px on every side (clamped to the image edges):
+       y0 = max(ymin - 4, 0),  y1 = min(ymax + 4 + 1, height)
+       x0 = max(xmin - 4, 0),  x1 = min(xmax + 4 + 1, width)
+  c. Crop BOTH gray and mask to [y0:y1, x0:x1]
+  d. Pad both to a square of side s = max(h, w) with zeros, centred:
+       top  = (s - h) // 2,  bottom = s - h - top
+       left = (s - w) // 2,  right  = s - w - left
+
+Step 4 - Remove the background
+  gray = gray * mask        (pixels outside the brain become 0)
+
+Step 5 - Intensity normalisation (inside the brain only)
+  a. vals = gray pixels where mask is true
+  b. lo = 1st percentile of vals, hi = 99th percentile of vals
+     (linear interpolation between ranks, as numpy.percentile does)
+  c. out = clip((gray - lo) / max(hi - lo, 1e-6), 0, 1) * 255
+  d. Convert to uint8 by truncating (floor), not rounding
+  e. out = out * mask      (background back to 0)
+
+Step 6 - Resize
+  out = resize(out, 224 x 224, interpolation = INTER_AREA)
+
+Step 7 - Build the tensor
+  For every pixel v (0-255): input[0][y][x] = [v, v, v] as float32.
+
+
+5. RUNNING THE MODEL (tflite_flutter)
+-------------------------------------
+Load once when the app starts:
+
+  final interpreter = await Interpreter.fromAsset(
+      'assets/models/brain_tumour_EfficientNetB0_float16.tflite');
+
+  final meta = jsonDecode(
+      await rootBundle.loadString('assets/models/model_metadata.json'));
+  final double threshold = (meta['threshold'] as num).toDouble();
+
+For each image (pre = the 224x224 uint8 image from step 6):
+
+  final input = [
+    List.generate(224, (y) =>
+      List.generate(224, (x) {
+        final v = pre[y][x].toDouble();
+        return [v, v, v];
+      }))
+  ];
+  final output = [List<double>.filled(1, 0.0)];
+
+  interpreter.run(input, output);
+
+  final double pTumour = output[0][0];
+  final bool isTumour = pTumour >= threshold;
+
+Show the user:
+  - "Tumour" or "No tumour"
+  - P(tumour), e.g. 0.87
+  - The preprocessed (skull-stripped, cropped) image, so the user can see what
+    the model actually received. This helps catch preprocessing errors.
+  - The disclaimer: "Research demonstrator only - not a medical device."
+
+Close the interpreter when the app closes: interpreter.close();
+
+
+6. CHECK THE APP MATCHES THE NOTEBOOK (DO THIS BEFORE THE DEMO)
+----------------------------------------------------------------
+Preprocessing mistakes give wrong predictions without any error message, so
+compare the app's predictions with the notebook's on the same images.
+
+a. Add this cell at the end of the Kaggle notebook and run it:
+
+     import shutil
+     ref_dir = OUT / "app_check"; ref_dir.mkdir(exist_ok=True)
+     pick = rng.choice(len(ext), 10, replace=False)
+     rows = []
+     for i in pick:
+         src = Path(ext.image_path[i])
+         shutil.copy(src, ref_dir / src.name)
+         p = tflite_predict(variants["float16"], X_ext[i:i + 1])[0]
+         rows.append({"file": src.name, "class": ext.orig_class[i], "p_tumour": round(float(p), 4)})
+     pd.DataFrame(rows).to_csv(ref_dir / "reference.csv", index=False)
+     print(pd.DataFrame(rows))
+
+   (If the kernel was restarted, run the TFLite section again first, so that
+   tflite_predict and variants exist.)
+
+b. Download the app_check folder (10 images + reference.csv).
+
+c. Run the same 10 images through the app.
+
+d. Every P(tumour) should be within about 0.02-0.03 of reference.csv.
+   If the values differ a lot, the preprocessing is wrong. Check these first:
+     - divided by 255 by mistake (step 7)
+     - percentiles computed on the whole image instead of inside the mask (step 5)
+     - crop or padding not centred (step 3)
+     - wrong resize method (step 6)
+     - background not set to 0 (steps 4 and 5e)
+
+
+7. MEASURE ON-DEVICE LATENCY (FOR THE REPORT)
+---------------------------------------------
+The milliseconds in the notebook were measured on Kaggle's CPU, not on a phone.
+
+  - Run 5 warm-up predictions first (not timed).
+  - Then time 50 predictions with Stopwatch, separately for:
+      a. preprocessing only
+      b. interpreter.run only
+      c. total
+  - Report mean and standard deviation, plus the phone model, OS version and
+    whether the CPU or a GPU/NNAPI delegate was used.
+  - Optionally record the APK size and memory use.
+
+
+8. LIMITATIONS TO STATE IN THE REPORT AND THE DEMO
+--------------------------------------------------
+  - The model was trained on Buda LGG FLAIR slices only (lower-grade gliomas,
+    5 TCGA institutions). Cross-source AUC drops from 0.94 to 0.76 on Kaggle.
+  - It expects an axial brain MRI slice. Any other image (photo, CT, sagittal
+    slice) gives a meaningless number - the app cannot detect this.
+  - The output is not a diagnosis.
