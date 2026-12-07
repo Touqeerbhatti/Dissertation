@@ -1,0 +1,5 @@
+,brain_energy_in_source,brain_energy_cross_source_kaggle
+ResNet50,0.8485112,0.87914133
+EfficientNetB0,0.75872624,0.71871096
+ViT,0.6371333,0.52709305
+ViT_GRU,0.75064677,0.72344494

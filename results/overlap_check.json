@@ -1,0 +1,27 @@
+{
+  "hash_bits": 256,
+  "hash_thr": 40,
+  "topk": 5,
+  "corr_thr": 0.92,
+  "mae_thr": 0.08,
+  "brain_iou_thr": 0.9,
+  "buda_views": [
+    "flair",
+    "t1c",
+    "t1"
+  ],
+  "candidate_pairs": 10934,
+  "candidate_patients": 110,
+  "confirmed_pairs": 0,
+  "confirmed_pairs_by_source": {
+    "Figshare": 0,
+    "Kaggle": 0
+  },
+  "buda_patients_before": 110,
+  "buda_slices_before": 3929,
+  "buda_patients_removed": 0,
+  "removed_patient_ids": [],
+  "buda_patients_remaining": 110,
+  "buda_slices_remaining": 3929,
+  "figshare_slices_in_kaggle": 1577
+}

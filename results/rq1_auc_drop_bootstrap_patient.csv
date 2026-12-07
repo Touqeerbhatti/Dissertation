@@ -1,0 +1,5 @@
+model,seed,AUC in,AUC cross,ΔAUC,95% CI low,95% CI high,old slice CI low,old slice CI high,significant drop,patients in-source,slices in-source,images Kaggle,resamples,resamples used,resamples skipped,bootstrap seed
+ResNet50,42,0.9285,0.7316,-0.1968,-0.2255,-0.1615,-0.221,-0.1697,True,17,533,7013,1000,1000,0,42
+EfficientNetB0,42,0.9392,0.7569,-0.1822,-0.2089,-0.149,-0.2056,-0.1564,True,17,533,7013,1000,1000,0,42
+ViT,42,0.954,0.4874,-0.4667,-0.4969,-0.43,-0.4896,-0.4401,True,17,533,7013,1000,1000,0,42
+ViT_GRU,42,0.966,0.5617,-0.4043,-0.4266,-0.3809,-0.4237,-0.3818,True,17,533,7013,1000,1000,0,42

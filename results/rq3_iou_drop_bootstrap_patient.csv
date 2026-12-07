@@ -1,0 +1,5 @@
+model,seed,IoU Buda,IoU Figshare,ΔIoU,95% CI low,95% CI high,old slice CI low,old slice CI high,significant drop,patients Buda,slices Buda,patients Figshare,slices Figshare,resamples,resamples used,resamples skipped,bootstrap seed,Δpointing,Δenergy_in_tumour
+ResNet50,42,0.2431,0.0883,-0.1548,-0.1934,-0.1173,-0.1784,-0.1311,True,17,192,233,3031,1000,1000,0,42,-0.4631,-0.1291
+EfficientNetB0,42,0.3423,0.1218,-0.2205,-0.2747,-0.1681,-0.2503,-0.1892,True,17,192,233,3031,1000,1000,0,42,-0.4119,-0.1666
+ViT,42,0.0923,0.0369,-0.0554,-0.0778,-0.0333,-0.0679,-0.0434,True,17,192,233,3031,1000,1000,0,42,-0.3213,-0.0447
+ViT_GRU,42,0.1203,0.038,-0.0822,-0.1196,-0.0468,-0.1039,-0.0636,True,17,192,233,3031,1000,1000,0,42,-0.351,-0.0827
